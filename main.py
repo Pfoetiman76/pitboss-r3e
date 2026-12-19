@@ -34,7 +34,7 @@ import coach_strategy  # 0.5.10: Setup-Coach-Handoff (r3e-coach-pitstop.json)
 from corner_db import CORNER_SECTIONS  # 0.2.38: echte Kurvennamen (Basis: SealHUD, MIT)
 from PySide6.QtGui import QPainter, QPen, QColor, QBrush, QIcon, QPixmap, QDesktopServices, QShortcut, QKeySequence, QFont, QFontMetricsF, QPainterPath, QImage
 
-APP_VERSION = "0.5.11.1"
+APP_VERSION = "0.5.11.2"
 AUTO_SWITCH_DEBOUNCE_SAMPLES = 20  # 0.5.9.24: ~2s bei 10 Hz, bevor ein Strecken-/Fahrzeugwechsel als real gilt
 APP_DIR = Path(__file__).resolve().parent
 
@@ -1628,13 +1628,13 @@ class CoachStrategyWindow(OverlayStyleMixin, QWidget):
     Coach-Config) und zeigt Tankmenge, Reifenempfehlung, Verschleiss und
     Gruende. Wie jedes Overlay wird die Tafel vom VR-Spiegel mit in die
     VR genommen (Marcels VR-Cockpit hat keinen Monitor-Blick aufs
-    Coach-Fenster). Das announce-Feld des Coach (z. B.
-    ["Motor ausschalten"]) wird per TTS vorgelesen, sobald du in die
-    Boxengasse einfahrst - GENAU EINMAL pro Boxenbesuch, zurueckgesetzt
-    beim Verlassen der Box (0.5.11.1: bis 0.5.11 wurde je 1-Hz-Update
-    des Coach einmal angesagt, d. h. im Sekundentakt das ganze Rennen).
-    Auch wenn das Fenster zu ist, sobald der Coach live Daten liefert
-    (TTS nur, wenn TTS verfuegbar und auto_read an)."""
+    Coach-Fenster). 0.5.11.2: Bei ECHEM Stopp in der Box (steht in der Box
+    oder < 5 km/h in der Boxengasse) spricht PitBoss EINMAL pro Boxenbesuch
+    "Boxenstopp" plus die Coach-Hinweise (z. B. "Motor ausschalten") - auch
+    ohne Coach-Empfehlung kommt dann der Motor-Hinweis (Marcels Wunsch
+    19.12.). Boxenerkennung wie beim Pit-Overlay: in_pits ODER pit_state
+    2/3 (0.5.11.1 hatte nur in_pits abgefragt - das Flag ist bei R3E
+    unzuverlaessig, deshalb blieb die Ansage stumm)."""
 
     def __init__(self):
         super().__init__()
@@ -1648,49 +1648,60 @@ class CoachStrategyWindow(OverlayStyleMixin, QWidget):
         self._last_poll = 0.0
         self._last_good = 0.0
         self._announced_pit = False  # 0.5.11.1: TTS nur einmal pro Boxenbesuch
+        self._d = None
         self._drag = None
         self.handoff = coach_strategy.CoachHandoff()
 
-    def _in_pits(self, main):
-        """0.5.11.1: Aktuelles 'in der Boxengasse' aus der Telemetrie."""
+    def _pit_sample(self, main):
+        """0.5.11.2: Aktuelles Telemetrie-Sample fuer die Box-Erkennung."""
         try:
-            s = getattr(main, "last_live_sample", None) or (
+            return getattr(main, "last_live_sample", None) or (
                 main.samples[-1] if getattr(main, "samples", None) else None)
-            return bool(getattr(s, "in_pits", False))
         except Exception:
-            return False
+            return None
 
     def update_from_main(self, main):
         # Poll max. 2 Hz - der Coach schreibt ohnehin nur 1 Hz.
         now = time.time()
-        in_pits = self._in_pits(main)
-        if not in_pits:
-            self._announced_pit = False  # 0.5.11.1: neuer Boxenbesuch -> neue Ansage moeglich
+        s = self._pit_sample(main)
+        # 0.5.11.2: gleiche Breite wie die Pit-Overlay-Erkennung (Zeile ~8211):
+        # in_pits allein ist unzuverlaessig, pit_state 2=Einfahrt, 3=steht in der Box.
+        in_pit = bool(getattr(s, "in_pits", False)) or int(getattr(s, "pit_state", 0) or 0) in (2, 3)
+        stopped = in_pit and (int(getattr(s, "pit_state", 0) or 0) == 3
+                              or float(getattr(s, "speed_kmh", 0.0) or 0.0) < 5.0)
+        if not in_pit:
+            self._announced_pit = False  # neuer Boxenbesuch -> neue Ansage moeglich
         if now - self._last_poll >= 0.5 or self._s is None:
             self._last_poll = now
             d = self.handoff.poll(now=now)
             if d is not None:
                 self._s = self.handoff.summary(d)
                 self._last_good = now
-                if in_pits:  # 0.5.11.1: Ansage NUR bei Boxeneinfahrt, nicht rund ums Rennen
-                    self._maybe_announce(main, d)
+                self._d = d
             elif now - self._last_good > coach_strategy.DEFAULT_MAX_AGE_S:
                 self._s = None  # Coach weg/aus: Tafel wieder auf "warte"
+                self._d = None
             # sonst: kurzer Aussetzer - letztes Bild stehen lassen
+        if stopped:  # 0.5.11.2: Ansage erst beim ECHTEN Stopp (nicht Drive-Through)
+            self._maybe_announce(main)
         self.update()
 
-    def _maybe_announce(self, main, d):
+    def _maybe_announce(self, main):
         try:
             if getattr(self, "_announced_pit", False):
-                return
-            msgs = self.handoff.pending_announcements(d)
-            if not msgs:
                 return
             tts = getattr(main, "tts", None)
             if tts is None or not tts.is_available() or not getattr(tts, "auto_read", True):
                 return
+            # Coach-Hinweise, falls vorhanden (z. B. ["Motor ausschalten"]);
+            # ohne Coach-Empfehlung trotzdem sinnvoll: Motor-Hinweis beim Stop.
+            msgs = []
+            d = getattr(self, "_d", None)
+            if d is not None:
+                msgs = self.handoff.pending_announcements(d)
+            text = "Boxenstopp: " + (", ".join(msgs) if msgs else "Motor ausschalten")
             self._announced_pit = True
-            tts.speak("Boxenstopp: " + ", ".join(msgs), interrupt=False)
+            tts.speak(text, interrupt=False)
         except Exception:
             pass
 
@@ -2430,7 +2441,7 @@ class DamageOverlayWindow(OverlayStyleMixin, QWidget):
             y += 18
         names = ["VL", "VR", "HL", "HR"]
         bad = [names[i] for i in range(4) if m.flats[i]]
-        row(y, "Reifen", (", ".join(bad) + " platt") if bad else "in Ordnung",
+        row(y, "Reifen", (", ".join(bad) + " Bremsplatte") if bad else "in Ordnung",
             QColor("#f85149") if bad else QColor("#3fb950"))
         hint, kind = m.repair_hint()
         hc = {"bad": QColor("#f85149"), "warn": QColor("#e3b341"), "good": QColor("#3fb950")}.get(kind, self._fg())
@@ -2979,7 +2990,7 @@ class TireMiniWidget(OverlayStyleMixin, QWidget):
             p.setPen(QPen(warn, 2)); p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(QRectF(x0 - 5, bar_top - 4, group_w + 10, bar_h + 8), 6, 6)
             F(min(h * 0.07, 9), True); p.setPen(warn)
-            label = "FLAT" if ("PLATT" in fs or "FLAT" in fs) else ("ABS!" if "ABS!" in fs else ("ABS" if "ABS" in fs else ("LOCK!" if ("LOCK!" in fs or "KRIT" in fs) else "LOCK")))
+            label = "PLATTE" if ("PLATT" in fs or "FLAT" in fs) else ("ABS!" if "ABS!" in fs else ("ABS" if "ABS" in fs else ("LOCK!" if ("LOCK!" in fs or "KRIT" in fs) else "LOCK")))
             p.drawText(QRectF(x0 - 5, bar_top - h * 0.075, group_w + 10, h * 0.07), Qt.AlignCenter, label)
         p.end()
 
@@ -8819,6 +8830,17 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
             return False
 
     def poll_windows_hotkeys(self):
+        # 0.5.11.2: Im Anordnen-Modus schneller pollen (25 ms statt 60 ms) -
+        # kurze Tastendriffe gingen sonst zwischen zwei Polls verloren
+        # ("Tasten reagieren teils gar nicht").
+        try:
+            _t = getattr(self, "global_hotkey_timer", None)
+            if _t is not None:
+                _want = 25 if getattr(self, "_vr_arrange", False) else 60
+                if _t.interval() != _want:
+                    _t.setInterval(_want)
+        except Exception:
+            pass
         # 0.2.5: Tasten kommen aus der frei belegbaren Hotkey-Konfiguration.
         # VK codes: F1=0x70..F24=0x87, 0=0x30..9=0x39 (siehe hotkey_vk()).
         handlers = {
@@ -8906,9 +8928,26 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
                 ("arr_yawleft", 0xBC, lambda: self.vr_arrange_tilt(0.0, -5.0)),
                 ("arr_yawright", 0xBE, lambda: self.vr_arrange_tilt(0.0, 5.0)),
             ):
+                # 0.5.11.2: Halten = wiederholen (Anfangsverzoegerung 350 ms,
+                # danach alle 70 ms). Taste gedrueckt halten bewegt jetzt
+                # kontinuierlich; kurze Taps gehen dank 25-ms-Poll nicht verloren.
                 down = self._vk_down(vk)
-                was_down = self.global_hotkey_state.get(key, False)
-                if down and not was_down:
+                hold = self.__dict__.setdefault("_vr_arrange_hold", {})
+                st = hold.get(key)
+                now_s = time.time()
+                fire = False
+                if down:
+                    if st is None or not st[0]:
+                        fire = True
+                        hold[key] = (now_s, now_s)
+                    elif key != "arr_next" and now_s - st[0] >= 0.35 and now_s - st[1] >= 0.07:
+                        # arr_next (Leertaste) NICHT wiederholen: gehaltene
+                        # Leertaste wuerde sonst durch alle Overlays springen.
+                        fire = True
+                        hold[key] = (st[0], now_s)
+                else:
+                    hold.pop(key, None)
+                if fire:
                     handler()
                 self.global_hotkey_state[key] = down
 
@@ -9878,9 +9917,10 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
         return {"wear": wear_active, "carcass": carcass_active, "fuel": fuel_active}
 
     def flatspot_status(self, flat: bool, grip_fract: float, brake: float = 0.0, speed_kmh: float = 0.0, sample: Optional[Sample] = None) -> str:
-        # Echte RaceRoom-tire_flatspot-Meldung hat Vorrang, aber nur bei plausibler Fahrt.
+        # Echte RaceRoom-tire_flatspot-Meldung (= Bremsplatte, KEIN platter Reifen) hat
+        # Vorrang, aber nur bei plausibler Fahrt.
         if flat and speed_kmh > 10:
-            return "REIFEN PLATT"
+            return "BREMSPLATTE"
         gf = max(0.0, float(grip_fract or 0.0))
         if brake <= 0.20 or speed_kmh <= 25:
             return "OK"
@@ -11032,7 +11072,7 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
         driving = [s for s in self.samples if not self.is_non_driving_sample(s) and getattr(s, "speed_kmh", 0.0) > 10]
         flat_seen = any(bool(getattr(s, f"{prefix}_flat", False)) for s in driving)
         if flat_seen:
-            return "REIFEN PLATT"
+            return "BREMSPLATTE"
         # Nur Bremsphasen bewerten, damit normale Kurvenslides nicht als Bremsplatte erscheinen.
         brake_rows = [s for s in driving if getattr(s, "brake", 0.0) > 0.35 and getattr(s, "speed_kmh", 0.0) > 30]
         vals = [float(getattr(s, f"{prefix}_grip_fract", 0.0) or 0.0) for s in brake_rows]
@@ -11165,7 +11205,7 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
             vmax = max((g(x, "speed_kmh") for x in sl), default=0.0)
             vmin = min((g(x, "speed_kmh") for x in sl), default=0.0)
             maxb = max((g(x, "brake") for x in sl), default=0.0)
-            lines.append(f"{name} platt ab Lap {lap}, {dist:.0f} m")
+            lines.append(f"{name} Bremsplatte ab Lap {lap}, {dist:.0f} m")
             if is_abs_car:
                 org = spin_origin(sl)
                 if org:
