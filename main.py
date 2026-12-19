@@ -34,7 +34,7 @@ import coach_strategy  # 0.5.10: Setup-Coach-Handoff (r3e-coach-pitstop.json)
 from corner_db import CORNER_SECTIONS  # 0.2.38: echte Kurvennamen (Basis: SealHUD, MIT)
 from PySide6.QtGui import QPainter, QPen, QColor, QBrush, QIcon, QPixmap, QDesktopServices, QShortcut, QKeySequence, QFont, QFontMetricsF, QPainterPath, QImage
 
-APP_VERSION = "0.5.11"
+APP_VERSION = "0.5.11.1"
 AUTO_SWITCH_DEBOUNCE_SAMPLES = 20  # 0.5.9.24: ~2s bei 10 Hz, bevor ein Strecken-/Fahrzeugwechsel als real gilt
 APP_DIR = Path(__file__).resolve().parent
 
@@ -1629,9 +1629,12 @@ class CoachStrategyWindow(OverlayStyleMixin, QWidget):
     Gruende. Wie jedes Overlay wird die Tafel vom VR-Spiegel mit in die
     VR genommen (Marcels VR-Cockpit hat keinen Monitor-Blick aufs
     Coach-Fenster). Das announce-Feld des Coach (z. B.
-    ["Motor ausschalten"]) wird je Strategie-Update einmal per TTS
-    vorgelesen - auch wenn das Fenster zu ist, sobald der Coach live
-    Daten liefert (TTS nur, wenn TTS verfuegbar und auto_read an)."""
+    ["Motor ausschalten"]) wird per TTS vorgelesen, sobald du in die
+    Boxengasse einfahrst - GENAU EINMAL pro Boxenbesuch, zurueckgesetzt
+    beim Verlassen der Box (0.5.11.1: bis 0.5.11 wurde je 1-Hz-Update
+    des Coach einmal angesagt, d. h. im Sekundentakt das ganze Rennen).
+    Auch wenn das Fenster zu ist, sobald der Coach live Daten liefert
+    (TTS nur, wenn TTS verfuegbar und auto_read an)."""
 
     def __init__(self):
         super().__init__()
@@ -1644,19 +1647,33 @@ class CoachStrategyWindow(OverlayStyleMixin, QWidget):
         self._s = None
         self._last_poll = 0.0
         self._last_good = 0.0
+        self._announced_pit = False  # 0.5.11.1: TTS nur einmal pro Boxenbesuch
         self._drag = None
         self.handoff = coach_strategy.CoachHandoff()
+
+    def _in_pits(self, main):
+        """0.5.11.1: Aktuelles 'in der Boxengasse' aus der Telemetrie."""
+        try:
+            s = getattr(main, "last_live_sample", None) or (
+                main.samples[-1] if getattr(main, "samples", None) else None)
+            return bool(getattr(s, "in_pits", False))
+        except Exception:
+            return False
 
     def update_from_main(self, main):
         # Poll max. 2 Hz - der Coach schreibt ohnehin nur 1 Hz.
         now = time.time()
+        in_pits = self._in_pits(main)
+        if not in_pits:
+            self._announced_pit = False  # 0.5.11.1: neuer Boxenbesuch -> neue Ansage moeglich
         if now - self._last_poll >= 0.5 or self._s is None:
             self._last_poll = now
             d = self.handoff.poll(now=now)
             if d is not None:
                 self._s = self.handoff.summary(d)
                 self._last_good = now
-                self._maybe_announce(main, d)
+                if in_pits:  # 0.5.11.1: Ansage NUR bei Boxeneinfahrt, nicht rund ums Rennen
+                    self._maybe_announce(main, d)
             elif now - self._last_good > coach_strategy.DEFAULT_MAX_AGE_S:
                 self._s = None  # Coach weg/aus: Tafel wieder auf "warte"
             # sonst: kurzer Aussetzer - letztes Bild stehen lassen
@@ -1664,12 +1681,15 @@ class CoachStrategyWindow(OverlayStyleMixin, QWidget):
 
     def _maybe_announce(self, main, d):
         try:
+            if getattr(self, "_announced_pit", False):
+                return
             msgs = self.handoff.pending_announcements(d)
             if not msgs:
                 return
             tts = getattr(main, "tts", None)
             if tts is None or not tts.is_available() or not getattr(tts, "auto_read", True):
                 return
+            self._announced_pit = True
             tts.speak("Boxenstopp: " + ", ".join(msgs), interrupt=False)
         except Exception:
             pass
