@@ -44,7 +44,7 @@ except Exception:
 from corner_db import CORNER_SECTIONS  # 0.2.38: echte Kurvennamen (Basis: SealHUD, MIT)
 from PySide6.QtGui import QPainter, QPen, QColor, QBrush, QIcon, QPixmap, QDesktopServices, QShortcut, QKeySequence, QFont, QFontMetricsF, QPainterPath, QImage
 
-APP_VERSION = "0.5.15.1"
+APP_VERSION = "0.5.16.0"
 AUTO_SWITCH_DEBOUNCE_SAMPLES = 20  # 0.5.9.24: ~2s bei 10 Hz, bevor ein Strecken-/Fahrzeugwechsel als real gilt
 APP_DIR = Path(__file__).resolve().parent
 
@@ -2339,8 +2339,16 @@ class DamageModel:
             else:
                 self.cur[k] = None
         for i, k in enumerate(("fl", "fr", "rl", "rr")):
+            # 0.5.16.0: R3E setzt tire_flat bei jedem Blockieren — als echten
+            # Reifenschaden zaehlt die Bremsplatte erst mit nennenswertem
+            # Gripverlust (grip_fract >= 0.25), sonst ist sie harmlos.
             if bool(getattr(s, f"tire_{k}_flat", False)):
-                self.flats[i] = True
+                try:
+                    gf = float(getattr(s, f"tire_{k}_grip_fract", 0.0) or 0.0)
+                except Exception:
+                    gf = 0.0
+                if gf >= 0.25:
+                    self.flats[i] = True
 
     # ---- Bewertung ----
     def worst_pct(self):
@@ -2822,7 +2830,7 @@ class TireMiniWidget(OverlayStyleMixin, QWidget):
     """Skalierbare Reifenanzeige (VR-tauglich). 0.5.9.4: drei Balken je Zone
     (A/M/I). Balkenhoehe + %-Wert darueber = Verschleiss der Zone, Ampel
     (>=75 gruen / >=40 gelb / sonst rot); Zonentemperatur darunter. Kopfzeile:
-    Druck (bar) + Carcass-Temp. Ohne Pro-Zone-Quelle zeigen alle drei denselben
+    Druck (kPa) + Carcass-Temp. Ohne Pro-Zone-Quelle zeigen alle drei denselben
     Verschleiss (wear_zones-Fallback). Flat/Lock-Warnung nur wenn warn_enabled."""
     def __init__(self, name: str, value_side: str = "right"):
         super().__init__()
@@ -2843,7 +2851,7 @@ class TireMiniWidget(OverlayStyleMixin, QWidget):
                         "Balkenhoehe + % darueber = Verschleiss (gruen >=75 %, gelb >=40 %, "
                         "rot darunter). Balken- und Zahlenfarbe = Zonentemperatur nach dem "
                         "Temperaturfenster des Spiels (blau kalt, gruen optimal, orange warm, rot heiss). "
-                        "Fusszeile: Rad + Druck (bar). Flat-/ABS-/Lock-Warnung nur wenn aktiviert.")
+                        "Fusszeile: Rad + Druck (kPa). Flat-/ABS-/Lock-Warnung nur wenn aktiviert.")
 
     def _apply_min_size(self):
         self.setMinimumSize(int(196 * self.scale), int(172 * self.scale))
@@ -2940,7 +2948,7 @@ class TireMiniWidget(OverlayStyleMixin, QWidget):
 
         # 0.5.9.5: Layout nach Mockup. Pro Zone (A/M/I = aussen/mitte/innen):
         #   %-Wert oben + Balkenhoehe = Verschleiss (Ampel >=75 gruen/>=40 gelb/
-        #   sonst rot), Zonentemperatur darunter. Fusszeile: Rad-ID, Druck (bar),
+        #   sonst rot), Zonentemperatur darunter. Fusszeile: Rad-ID, Druck (kPa),
         #   Carcass-Temp. HINWEIS: RaceRoom-Shared-Memory hat tire_wear nur EINMAL pro Rad
         #   -> ohne Pro-Zone-Quelle zeigen alle drei denselben Wert (wear_zones-
         #   Fallback); differenziert sich automatisch, sobald tireinfo/MFD liefert.
@@ -2988,10 +2996,10 @@ class TireMiniWidget(OverlayStyleMixin, QWidget):
             F(temp_pt, True); p.setPen(tc)
             p.drawText(QRectF(cellx, temp_top, cellw, temp_h), Qt.AlignCenter, f"{zt[i]:.0f}C")
 
-        # Fusszeile: Rad-ID, Druck (bar), Carcass-Temp
+        # Fusszeile: Rad-ID, Druck (kPa), Carcass-Temp
         F(min(h * 0.066, 10), False); p.setPen(self._muted())
         p.drawText(QRectF(0, h * 0.86, w, h * 0.12), Qt.AlignCenter,
-                   f"{self.name}   {self.pressure_kpa / 100.0:.2f} bar")
+                   f"{self.name}   {self.pressure_kpa:.0f} kPa")
 
         # Flat/Lock-Warnung (opt-in) rahmt die Balkengruppe
         fs = (self.flat_status or "OK").upper()
@@ -10055,9 +10063,11 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
     def flatspot_status(self, flat: bool, grip_fract: float, brake: float = 0.0, speed_kmh: float = 0.0, sample: Optional[Sample] = None) -> str:
         # Echte RaceRoom-tire_flatspot-Meldung (= Bremsplatte, KEIN platter Reifen) hat
         # Vorrang, aber nur bei plausibler Fahrt.
-        if flat and speed_kmh > 10:
-            return "BREMSPLATTE"
         gf = max(0.0, float(grip_fract or 0.0))
+        # 0.5.16.0: Warnstufe BREMSPLATTE nur bei echtem Gripverlust —
+        # das Spiel meldet tire_flatspot auch bei harmlosem Blockieren.
+        if flat and speed_kmh > 10:
+            return "BREMSPLATTE" if gf >= 0.25 else "leicht"
         if brake <= 0.20 or speed_kmh <= 25:
             return "OK"
         is_abs_car = bool(getattr(sample, "abs_on", False)) if sample else False
@@ -11147,7 +11157,7 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
         avg_press = sum(v["pressure"] for v in stats.values()) / 4.0 if stats else 0.0
         avg_temp = sum(v["temp_avg"] for v in stats.values()) / 4.0 if stats else 0.0
         lines.append("")
-        lines.append(f"Gesamtbild: Druck Ø {avg_press/100.0:.2f} bar | Reifen-Temp Ø {avg_temp:.1f} °C")
+        lines.append(f"Gesamtbild: Druck Ø {avg_press:.0f} kPa | Reifen-Temp Ø {avg_temp:.1f} °C")
         if avg_temp < 65:
             lines.append("Priorität 1: Reifen sind insgesamt kalt. Erst mit mehreren sauberen Push-Runden bewerten; falls sie kalt bleiben, Startdruck eher leicht reduzieren oder aggressiver aufwärmen.")
         elif avg_temp > 105:
@@ -11170,7 +11180,7 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
             if not v:
                 continue
             wear_txt = f"Rest {v['wear']:.0f}%" if _ch["wear"] else "Wear im Spiel deaktiviert"
-            lines.append(f"{name}: {v['pressure']/100.0:.2f} bar | A/M/I {v['out']:.0f}/{v['mid']:.0f}/{v['in']:.0f} °C | {wear_txt} | {v['hint']}")
+            lines.append(f"{name}: {v['pressure']:.0f} kPa | A/M/I {v['out']:.0f}/{v['mid']:.0f}/{v['in']:.0f} °C | {wear_txt} | {v['hint']}")
             sp = v.get("spread", 0.0)
             mid = v.get("mid", 0.0)
             hot_side = "innen" if sp > 8 else ("außen" if sp < -8 else "gleichmäßig")
