@@ -5463,6 +5463,7 @@ class Main(QMainWindow):
         _menu.addMenu(_more)
         _menu.addSeparator()
         _menu.addAction("Einstellungen", self.open_settings_window)
+        _menu.addAction("Spende (PayPal) …", self.open_donation)
         self.btn_menu.setMenu(_menu)
         top_l.addWidget(self.btn_menu)
 
@@ -6929,6 +6930,9 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
         if getattr(self, "live_coach_enabled", False):
             ki = (" \u2013 KI: " + ai_providers.label(self.ai_cfg)) if ai_providers.is_active(self.ai_cfg) else ""
             self.status.setText("Live-Coach AN" + ki + " \u2013 Sprachhinweise auf der Geraden (F11).")
+
+    def open_donation(self):
+        QDesktopServices.openUrl(QUrl("https://www.paypal.me/MWijnandts"))
 
     def open_settings_window(self):
         if getattr(self, "settings_window", None) is None:
