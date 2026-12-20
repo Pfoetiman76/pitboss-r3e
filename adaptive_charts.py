@@ -21,8 +21,8 @@ Modul importiert nur GUI-Klassen und ist damit nicht Teil des Qt-freien
 Selftests von adaptive_ai.py (dort nur py_compile pruefbar).
 """
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QPainter, QPen, QFont, QBrush, QRectF
+from PySide6.QtCore import Qt, QRectF
+from PySide6.QtGui import QColor, QPainter, QPen, QFont, QBrush
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel,
                                 QScrollArea, QVBoxLayout, QWidget)
 
