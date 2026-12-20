@@ -100,6 +100,9 @@ Läuft PitBoss **nicht**, bleibt die VR-Tafel unsichtbar. Für Diagnosen kann di
 - Daraus berechnet PitBoss die **empfohlene KI-Stärke (80–120)**, bei der die KI ungefähr so schnell fährt wie du – grün markiert ist die aktuell gefahrene Kombination, der Infobereich oben zeigt live deine Bestzeit, die Empfehlung und die aktuell aktive adaptive KI-Stärke (aus `aiadaptationskill.txt`).
 - **R3E-Ordner:** Standardmäßig automatisch gesucht (`Dokumente\My Games\SimBin\RaceRoom Racing Experience\UserData\<Profil>`). Abweichend? Pfad ins Feld eintragen oder über „Ordner …“ wählen – die Einstellung wird in `adaptive_ai.json` im PitBoss-Ordner `Documents\PitBoss R3E` gespeichert. „Neu laden“ liest die Dateien sofort neu ein (sinnvoll nach einem Rennen).
 - Liegt deine Bestzeit außerhalb der gemessenen KI-Werte, wird die Stärke linear geschätzt („Schätzung ≈ …“) und auf 80–120 begrenzt; mehrere Rennen mit unterschiedlichen KI-Stärken machen die Empfehlung genauer.
+- **Unterpunkte (wie beim Coach):**
+  - **Tabelle** – alle Kombinationen mit Bestzeit, gemessenen KI-Werten und Empfehlung; die aktuell gefahrene Kombination ist farblich markiert.
+  - **Grafiken** (ab 0.5.15.0) – visuelle Auswertung: Statistik-Karten (Kombinationen, fair ableitbar, schneller als alle gemessenen KI-Werte, Ø-Empfehlung), ein sortiertes Balkendiagramm der empfohlenen KI-Stärken (grün = fair interpoliert, gelb/rot = Schätzung außerhalb der Messpunkte, rote Linie = Spiel-Maximum 120) sowie eine Detailansicht pro Kombination (Dropdown): „KI-Stärke vs. Ø-Rundenzeit“ mit deinen gemessenen KI-Punkten und deiner Bestzeit als blaue Linie sowie „Deine Top-10-Rundenzeiten“. Maus über Balken/Punkten zeigt genaue Werte.
 
 ## 6. Problembehandlung
 

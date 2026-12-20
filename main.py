@@ -32,10 +32,11 @@ from raceroom_sm import R3EReader  # RaceRoom Shared Memory ($R3E)
 import vr_overlay  # 0.4.0.0: VR-Tafel (PBVR-Shared-Memory, siehe vr_overlay.py)
 import coach_strategy  # 0.5.10: Setup-Coach-Handoff (r3e-coach-pitstop.json)
 import adaptive_ai  # 0.5.14.0: KI-Adaptation (aiadaptation.xml) -> Reiter "Adaptive KI"
+import adaptive_charts  # 0.5.15.0: Grafiken-Unterpunkt im Reiter "Adaptive KI"
 from corner_db import CORNER_SECTIONS  # 0.2.38: echte Kurvennamen (Basis: SealHUD, MIT)
 from PySide6.QtGui import QPainter, QPen, QColor, QBrush, QIcon, QPixmap, QDesktopServices, QShortcut, QKeySequence, QFont, QFontMetricsF, QPainterPath, QImage
 
-APP_VERSION = "0.5.14.1"
+APP_VERSION = "0.5.15.0"
 AUTO_SWITCH_DEBOUNCE_SAMPLES = 20  # 0.5.9.24: ~2s bei 10 Hz, bevor ein Strecken-/Fahrzeugwechsel als real gilt
 APP_DIR = Path(__file__).resolve().parent
 
@@ -5580,6 +5581,8 @@ class Main(QMainWindow):
         self.coach_tabs.setCurrentWidget(coach_tab)  # Standard: Haupt-Coach
 
         # 0.5.14.0: Reiter "Adaptive KI" (RaceRoom-KI-Adaption aus aiadaptation.xml)
+        # 0.5.15.0: Unterpunkte wie beim Coach: "Tabelle" + "Grafiken" (Canvas-Nachbau)
+        self.adaptive_tabs = QTabWidget()
         adaptive_tab = QWidget(); adaptive_layout = QVBoxLayout(adaptive_tab)
         adaptive_layout.addWidget(self._hint("KI-Stärke-Empfehlung (Spiel 80-120) je Strecke/Klasse: deine Bestzeit gegen die von RaceRoom gemessenen KI-Rundenzeiten. Ordner leer = automatisch suchen."))
         self.adaptive_ai = adaptive_ai.AdaptiveAI(settings_path=EXPORT_DIR / "adaptive_ai.json")
@@ -5607,7 +5610,12 @@ class Main(QMainWindow):
         self.adaptive_table.setColumnWidth(4, 330)
         self.adaptive_table.setMinimumHeight(300)
         adaptive_layout.addWidget(self.adaptive_table, stretch=1)
-        self.tabs.addTab(adaptive_tab, "Adaptive KI")
+        self.adaptive_tabs.addTab(adaptive_tab, "Tabelle")
+        # 0.5.15.0: Unterpunkt "Grafiken" - Balkendiagramm + Detail-Charts wie im
+        # Canvas "r3e-ai-adaptation" (Statistik-Karten, KI-Stärke vs. Ø-Zeit, Top-10)
+        self.adaptive_charts = adaptive_charts.AdaptiveChartsTab()
+        self.adaptive_tabs.addTab(self.adaptive_charts, "Grafiken")
+        self.tabs.addTab(self.adaptive_tabs, "Adaptive KI")
         self.adaptive_dir_edit.setText(adaptive_ai.load_settings(EXPORT_DIR / "adaptive_ai.json")["user_dir"])
         self.adaptive_dir_edit.editingFinished.connect(self._save_adaptive_dir)
 
@@ -8582,6 +8590,12 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
                     _f.setStyleHint(QFont.Monospace)
                     item.setFont(_f)
                 tbl.setItem(r_i, c_i, item)
+        # 0.5.15.0: Grafiken-Unterpunkt mit denselben Daten versorgen
+        # (billig: speichert + repaint; dieselbe 3-s-Drossel wie die Tabelle)
+        try:
+            self.adaptive_charts.set_data(self.adaptive_ai.combos)
+        except Exception:
+            pass
         # Infobereich: aktuelle Kombination (live) oder Fundort
         if lid and cid:
             cur = self.adaptive_ai.current_summary(lid, cid)
