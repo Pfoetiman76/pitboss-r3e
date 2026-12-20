@@ -34,7 +34,7 @@ import coach_strategy  # 0.5.10: Setup-Coach-Handoff (r3e-coach-pitstop.json)
 from corner_db import CORNER_SECTIONS  # 0.2.38: echte Kurvennamen (Basis: SealHUD, MIT)
 from PySide6.QtGui import QPainter, QPen, QColor, QBrush, QIcon, QPixmap, QDesktopServices, QShortcut, QKeySequence, QFont, QFontMetricsF, QPainterPath, QImage
 
-APP_VERSION = "0.5.12.0"
+APP_VERSION = "0.5.13.0"
 AUTO_SWITCH_DEBOUNCE_SAMPLES = 20  # 0.5.9.24: ~2s bei 10 Hz, bevor ein Strecken-/Fahrzeugwechsel als real gilt
 APP_DIR = Path(__file__).resolve().parent
 
@@ -5548,15 +5548,6 @@ class Main(QMainWindow):
 
 
 
-        setup_tab = QWidget(); setup_layout = QVBoxLayout(setup_tab)
-        setup_layout.addWidget(self._hint("Empfehlungen aus Temperatur-Spread, Druck und Verschleiß. Keine automatische Setup-Änderung."))
-        self.setup_coach_text = QTextEdit(); self.setup_coach_text.setReadOnly(True)
-        self.setup_coach_text.setMinimumHeight(360)
-        self.setup_coach_text.setStyleSheet("font-size:15px; line-height:1.35;")
-        setup_layout.addWidget(self.setup_coach_text)
-        self.coach_tabs.addTab(setup_tab, "Setup-Coach")
-
-
 
 
 
@@ -8481,8 +8472,6 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
         self.dash_coach.setPlainText("\n".join(keep) if keep else "Nach Recording-Stopp erscheinen hier die wichtigsten Coach-Hinweise.")
 
     def _update_coach_views(self):
-        sc_lines = self.tire_setup_coach_lines()
-        self.setup_coach_text.setPlainText("\n".join(sc_lines) if sc_lines else "Noch keine Reifen-/Setup-Daten.")
         lc_lines = self.limit_coach_report_lines(summary_only=False)
         self.limit_coach_text.setPlainText("\n".join(lc_lines) if lc_lines else "Noch keine Limit-Daten.")
         if self.samples and self.lap_summaries:
