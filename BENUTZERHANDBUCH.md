@@ -94,6 +94,13 @@ Läuft PitBoss **nicht**, bleibt die VR-Tafel unsichtbar. Für Diagnosen kann di
 - **Lautstärke:** Coach-Menü → „Sprachausgabe-Lautstärke …". Der Regler ist ein **Ziel-Pegel (20–100 %)**: Jede Ansage wird auf diesen Pegel angehoben (Spitzen-Normalisierung) – bei 100 % ist jede Ansage voll ausgesteuert, ohne Übersteuern. „Testansage" prüft sofort; die Einstellung wird automatisch gespeichert.
 - **Backend:** Der Dialog zeigt das aktive Backend. Der Voll-Installer liefert „piper" (natürliche Stimme, offline); ohne Piper greift die Windows-Systemstimme, dort wirkt der Ziel-Pegel als Stimmlautstärke.
 
+## 5a. Adaptive KI (ab 0.5.14.0)
+
+- Der Reiter **Adaptive KI** (Sidebar, unter Coach) zeigt RaceRooms KI-Adaption: Für jede Kombination aus Streckenvariante und Fahrzeugklasse speichert RaceRoom in `aiadaptation.xml` deine 10 besten Rundenzeiten und die Ø-Rundenzeiten der KI pro KI-Stärke.
+- Daraus berechnet PitBoss die **empfohlene KI-Stärke (80–120)**, bei der die KI ungefähr so schnell fährt wie du – grün markiert ist die aktuell gefahrene Kombination, der Infobereich oben zeigt live deine Bestzeit, die Empfehlung und die aktuell aktive adaptive KI-Stärke (aus `aiadaptationskill.txt`).
+- **R3E-Ordner:** Standardmäßig automatisch gesucht (`Dokumente\My Games\SimBin\RaceRoom Racing Experience\UserData\<Profil>`). Abweichend? Pfad ins Feld eintragen oder über „Ordner …“ wählen – die Einstellung wird in `adaptive_ai.json` im PitBoss-Ordner `Documents\PitBoss R3E` gespeichert. „Neu laden“ liest die Dateien sofort neu ein (sinnvoll nach einem Rennen).
+- Liegt deine Bestzeit außerhalb der gemessenen KI-Werte, wird die Stärke linear geschätzt („Schätzung ≈ …“) und auf 80–120 begrenzt; mehrere Rennen mit unterschiedlichen KI-Stärken machen die Empfehlung genauer.
+
 ## 6. Problembehandlung
 
 | Symptom | Lösung |
