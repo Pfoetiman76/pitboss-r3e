@@ -35,7 +35,7 @@ import adaptive_ai  # 0.5.14.0: KI-Adaptation (aiadaptation.xml) -> Reiter "Adap
 from corner_db import CORNER_SECTIONS  # 0.2.38: echte Kurvennamen (Basis: SealHUD, MIT)
 from PySide6.QtGui import QPainter, QPen, QColor, QBrush, QIcon, QPixmap, QDesktopServices, QShortcut, QKeySequence, QFont, QFontMetricsF, QPainterPath, QImage
 
-APP_VERSION = "0.5.14.0"
+APP_VERSION = "0.5.14.1"
 AUTO_SWITCH_DEBOUNCE_SAMPLES = 20  # 0.5.9.24: ~2s bei 10 Hz, bevor ein Strecken-/Fahrzeugwechsel als real gilt
 APP_DIR = Path(__file__).resolve().parent
 
@@ -8574,7 +8574,13 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
                     item.setBackground(QColor(42, 62, 84))
                     item.setForeground(QColor("#00e5ff"))
                 if c_i in (2, 3):
-                    item.setFont(QFont(item.font().family(), item.font().pointSize(), QFont.Monospace))
+                    # 0.5.14.1-Fix: QFont(fam, ps, QFont.Monospace) wirft in PySide6
+                    # einen TypeError (dritter Parameter ist weight, nicht StyleHint)
+                    # und riss _update_adaptive_ai bei jedem Update ab - die Tabelle
+                    # blieb dadurch nach Strecke/Klasse leer.
+                    _f = QFont(item.font().family(), item.font().pointSize())
+                    _f.setStyleHint(QFont.Monospace)
+                    item.setFont(_f)
                 tbl.setItem(r_i, c_i, item)
         # Infobereich: aktuelle Kombination (live) oder Fundort
         if lid and cid:

@@ -133,17 +133,38 @@ def _app_dir() -> Path:
     return Path(__file__).resolve().parent
 
 
+def _class_names_files(path=None):
+    """Kandidaten-Pfade für assets/r3e_names.json, in Lade-Reihenfolge.
+
+    0.5.14.1-Fix: Im PyInstaller-One-Folder-Build liegen die Datendateien
+    unter ``_internal`` (``sys._MEIPASS``), nicht neben der EXE. Vorher wurde
+    nur neben der EXE gesucht, deshalb zeigten gefrorene Builds nur
+    'Klasse <id>' statt der Klarnamen ('Mazda MX-5 Cup' usw.).
+    """
+    out = []
+    if path:
+        out.append(Path(path))
+    if getattr(sys, "frozen", False):
+        out.append(_app_dir() / "assets" / "r3e_names.json")
+        mep = getattr(sys, "_MEIPASS", None)
+        if mep:
+            out.append(Path(mep) / "assets" / "r3e_names.json")
+    out.append(Path(__file__).resolve().parent / "assets" / "r3e_names.json")
+    return out
+
+
 def load_class_names(path=None):
     """Klassen-Namen (ID -> Name) aus assets/r3e_names.json + EXTRA-Map."""
     names = dict(CLASS_NAMES_EXTRA)
-    p = Path(path) if path else _app_dir() / "assets" / "r3e_names.json"
-    try:
-        with open(p, "r", encoding="utf-8") as fh:
-            d = json.load(fh)
-        for k, v in (d.get("classes") or {}).items():
-            names[int(k)] = str(v)
-    except Exception:
-        pass
+    for p in _class_names_files(path):
+        try:
+            with open(p, "r", encoding="utf-8") as fh:
+                d = json.load(fh)
+            for k, v in (d.get("classes") or {}).items():
+                names[int(k)] = str(v)
+            break  # erste lesbare Datei gewinnt
+        except Exception:
+            continue
     return names
 
 
