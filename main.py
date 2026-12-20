@@ -31,10 +31,11 @@ import ai_providers  # 0.2.1: optionale KI-Anbieter fuer den Live-Coach
 from raceroom_sm import R3EReader  # RaceRoom Shared Memory ($R3E)
 import vr_overlay  # 0.4.0.0: VR-Tafel (PBVR-Shared-Memory, siehe vr_overlay.py)
 import coach_strategy  # 0.5.10: Setup-Coach-Handoff (r3e-coach-pitstop.json)
+import adaptive_ai  # 0.5.14.0: KI-Adaptation (aiadaptation.xml) -> Reiter "Adaptive KI"
 from corner_db import CORNER_SECTIONS  # 0.2.38: echte Kurvennamen (Basis: SealHUD, MIT)
 from PySide6.QtGui import QPainter, QPen, QColor, QBrush, QIcon, QPixmap, QDesktopServices, QShortcut, QKeySequence, QFont, QFontMetricsF, QPainterPath, QImage
 
-APP_VERSION = "0.5.13.0"
+APP_VERSION = "0.5.14.0"
 AUTO_SWITCH_DEBOUNCE_SAMPLES = 20  # 0.5.9.24: ~2s bei 10 Hz, bevor ein Strecken-/Fahrzeugwechsel als real gilt
 APP_DIR = Path(__file__).resolve().parent
 
@@ -177,7 +178,7 @@ def save_analysis_config(cfg: dict) -> bool:
 
 # 0.2.10: Einfache Ansicht - nur diese Hauptansichten, der Rest bleibt
 # ueber den Experte-Modus (Mehr > Einfache Ansicht) erreichbar. Nichts wird geloescht.
-SIMPLE_VIEWS = ("Dashboard", "Coach")
+SIMPLE_VIEWS = ("Dashboard", "Coach", "Adaptive KI")  # 0.5.14.0: Adaptive KI dauerhaft sichtbar
 
 def load_ui_layout() -> bool:
     """0.2.10: True = Einfache Ansicht (Standard), False = Experte mit allen Ansichten."""
@@ -5578,6 +5579,38 @@ class Main(QMainWindow):
         self.tabs.addTab(self.coach_tabs, "Coach")  # 0.5.0.0: gebuendelte Coach-Ansicht
         self.coach_tabs.setCurrentWidget(coach_tab)  # Standard: Haupt-Coach
 
+        # 0.5.14.0: Reiter "Adaptive KI" (RaceRoom-KI-Adaption aus aiadaptation.xml)
+        adaptive_tab = QWidget(); adaptive_layout = QVBoxLayout(adaptive_tab)
+        adaptive_layout.addWidget(self._hint("KI-Stärke-Empfehlung (Spiel 80-120) je Strecke/Klasse: deine Bestzeit gegen die von RaceRoom gemessenen KI-Rundenzeiten. Ordner leer = automatisch suchen."))
+        self.adaptive_ai = adaptive_ai.AdaptiveAI(settings_path=EXPORT_DIR / "adaptive_ai.json")
+        _ad_path_row = QHBoxLayout()
+        _ad_path_row.addWidget(QLabel("R3E-Ordner:"))
+        self.adaptive_dir_edit = QLineEdit()
+        self.adaptive_dir_edit.setPlaceholderText("automatisch (Documents\\My Games\\SimBin\\RaceRoom Racing Experience\\UserData\\<Profil>)")
+        _ad_path_row.addWidget(self.adaptive_dir_edit, stretch=1)
+        _btn_ad_browse = QPushButton("Ordner …")
+        _btn_ad_browse.clicked.connect(self._pick_adaptive_dir)
+        _ad_path_row.addWidget(_btn_ad_browse)
+        _btn_ad_refresh = QPushButton("Neu laden")
+        _btn_ad_refresh.clicked.connect(self._refresh_adaptive_ai)
+        _ad_path_row.addWidget(_btn_ad_refresh)
+        adaptive_layout.addLayout(_ad_path_row)
+        self.adaptive_info = QLabel("—")
+        self.adaptive_info.setWordWrap(True)
+        self.adaptive_info.setStyleSheet("font-size:13px; color:#c9d3e2; padding:4px 0;")
+        adaptive_layout.addWidget(self.adaptive_info)
+        self.adaptive_table = QTableWidget(0, 6)
+        self.adaptive_table.setHorizontalHeaderLabels(["Strecke", "Klasse", "IDs", "Deine Bestzeit", "Gemessene KI (Stärke = Ø-Zeit)", "Empfehlung"])
+        self.adaptive_table.horizontalHeader().setStretchLastSection(True)
+        self.adaptive_table.setColumnWidth(0, 190); self.adaptive_table.setColumnWidth(1, 150)
+        self.adaptive_table.setColumnWidth(2, 70); self.adaptive_table.setColumnWidth(3, 95)
+        self.adaptive_table.setColumnWidth(4, 330)
+        self.adaptive_table.setMinimumHeight(300)
+        adaptive_layout.addWidget(self.adaptive_table, stretch=1)
+        self.tabs.addTab(adaptive_tab, "Adaptive KI")
+        self.adaptive_dir_edit.setText(adaptive_ai.load_settings(EXPORT_DIR / "adaptive_ai.json")["user_dir"])
+        self.adaptive_dir_edit.editingFinished.connect(self._save_adaptive_dir)
+
         hw_tab = QWidget(); hw_layout = QVBoxLayout(hw_tab)
         hw_layout.addWidget(self._hint("Fahrer-/Hardware-Profil. Settings-Screenshots werden ins Profil kopiert."))
         self.hw_edits = {}
@@ -5654,7 +5687,7 @@ class Main(QMainWindow):
         self.nav_group = QButtonGroup(self); self.nav_group.setExclusive(True)
         self.nav_buttons = {}
         _tab_index = {self.tabs.tabText(i): i for i in range(self.tabs.count())}
-        for _label, _key in (("DASHBOARD", "Dashboard"), ("COACH", "Coach")):
+        for _label, _key in (("DASHBOARD", "Dashboard"), ("COACH", "Coach"), ("ADAPTIVE KI", "Adaptive KI")):
             if _key not in _tab_index:
                 continue
             _b = QPushButton(_label); _b.setObjectName("navBtn"); _b.setCheckable(True)
@@ -6948,7 +6981,7 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
         self.ui_simple = bool(simple)
         save_ui_layout(self.ui_simple)
         self.apply_ui_mode()
-        label = "Einfache Ansicht (Dashboard/Live/Coach)" if self.ui_simple else "Experte-Ansicht (alle Ansichten)"
+        label = "Einfache Ansicht (Dashboard/Coach/Adaptive KI)" if self.ui_simple else "Experte-Ansicht (alle Ansichten)"
         if hasattr(self, "status"):
             self.status.setText("Ansicht: " + label + " | umschalten: Mehr \u25be \u2192 Einfache Ansicht")
         if hasattr(self, "log"):
@@ -8431,6 +8464,8 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
             if getattr(self, "_heavy_dirty", True) and not live_only:
                 self._heavy_dirty = False
                 self._update_coach_views()
+        elif name == "Adaptive KI":
+            self._update_adaptive_ai(None if live_only else None, force=not live_only)
 
     def _update_dash_cards(self, last):
         _lw = getattr(self.reader, "layout_warning", "") if last else ""
@@ -8477,6 +8512,84 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
         if self.samples and self.lap_summaries:
             ic_lines = self.input_coach_report_lines(summary_only=True)
             self.input_coach_text.setPlainText("\n".join(ic_lines) if ic_lines else "Nach Recording-Stopp erscheinen hier Gas-/Brems-Hinweise.")
+
+    # 0.5.14.0: Reiter "Adaptive KI" --------------------------------------
+
+    def _pick_adaptive_dir(self):
+        '''0.5.14.0: R3E-User-Ordner per Dialog waehlen (leer = automatisch).'''
+        start = self.adaptive_dir_edit.text().strip() or str(Path.home() / "Documents")
+        picked = QFileDialog.getExistingDirectory(self, "R3E-User-Ordner wählen (enthält aiadaptation.xml)", start)
+        if picked:
+            self.adaptive_dir_edit.setText(picked)
+            self._save_adaptive_dir()
+
+    def _save_adaptive_dir(self):
+        '''0.5.14.0: Pfad-Einstellung speichern und Daten neu laden.'''
+        path = self.adaptive_dir_edit.text().strip()
+        adaptive_ai.save_settings(path, path=EXPORT_DIR / "adaptive_ai.json")
+        self.adaptive_ai = adaptive_ai.AdaptiveAI(user_dir=path or None,
+                                                 settings_path=EXPORT_DIR / "adaptive_ai.json")
+        self._refresh_adaptive_ai()
+
+    def _refresh_adaptive_ai(self):
+        '''0.5.14.0: aiadaptation.xml/aiadaptationskill.txt neu einlesen (Button).'''
+        try:
+            ok = self.adaptive_ai.refresh()
+        except Exception as e:
+            ok = False
+            try:
+                self.log.append(f"Adaptive KI: Lesefehler: {e}")
+            except Exception:
+                pass
+        if not ok:
+            self.adaptive_info.setText("Keine KI-Adaptation gefunden - R3E-Ordner prüfen (leer = automatisch suchen).")
+        self._adaptive_last = 0.0
+        self._update_adaptive_ai(force=True)
+
+    def _update_adaptive_ai(self, last=None, force=False):
+        '''0.5.14.0: Tabelle + Infobereich aktualisieren (max. alle 3 s im
+        2-Hz-Tick; die XML-Datei aendert sich nur zwischen Rennen).'''
+        now = time.monotonic()
+        if not force and now - getattr(self, "_adaptive_last", 0.0) < 3.0:
+            return
+        self._adaptive_last = now
+        if getattr(self, "_adaptive_loaded_once", None) is None:
+            # Erster Aufruf: einmal laden, egal ob der Reiter sichtbar ist
+            try:
+                self.adaptive_ai.refresh()
+            except Exception:
+                pass
+            self._adaptive_loaded_once = True
+        s = last or (self.last_live_sample or (self.samples[-1] if self.samples else None))
+        lid = int(getattr(s, "layout_id", 0) or 0) if s else 0
+        cid = adaptive_ai.resolve_class_id(getattr(s, "vehicle_class", "") or "") if s else 0
+        rows = self.adaptive_ai.rows(lid, cid) if (lid and cid) else self.adaptive_ai.rows()
+        tbl = self.adaptive_table
+        tbl.setRowCount(0)
+        for r_i, (track, cls, ids, best, ai_txt, label, is_cur) in enumerate(rows):
+            tbl.insertRow(r_i)
+            for c_i, val in enumerate((track, cls, ids, best, ai_txt, label)):
+                item = QTableWidgetItem(str(val))
+                if is_cur:
+                    item.setBackground(QColor(42, 62, 84))
+                    item.setForeground(QColor("#00e5ff"))
+                if c_i in (2, 3):
+                    item.setFont(QFont(item.font().family(), item.font().pointSize(), QFont.Monospace))
+                tbl.setItem(r_i, c_i, item)
+        # Infobereich: aktuelle Kombination (live) oder Fundort
+        if lid and cid:
+            cur = self.adaptive_ai.current_summary(lid, cid)
+            if cur["rows"]:
+                parts = [f"{lab}: {val}" for lab, val, _col in cur["rows"]]
+                self.adaptive_info.setText("  |  ".join(parts))
+            else:
+                self.adaptive_info.setText(
+                    f"Aktuelle Kombination ({adaptive_ai.layout_name(lid)} · {adaptive_ai.class_name(cid)}) "
+                    "noch nicht in der KI-Adaptation - erst nach einem Rennen dort.")
+        elif self.adaptive_ai.source:
+            self.adaptive_info.setText(f"{len(rows)} Kombination(en) mit Daten aus: {self.adaptive_ai.source}")
+        else:
+            self.adaptive_info.setText("Keine KI-Adaptation gefunden - R3E-Ordner prüfen (leer = automatisch suchen).")
 
     def selected_setup_label(self) -> str:
         try:
