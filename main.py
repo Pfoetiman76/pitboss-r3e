@@ -5095,7 +5095,7 @@ class BrakeCoach(QObject):
 class Main(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(f"PitBoss R3E – {APP_VERSION}")
+        self.setWindowTitle(f"PitBoss R3E – {APP_VERSION} – AI modified")
         self.resize(1520, 920)
         logo_path = ASSET_DIR / "pitboss_app_icon.png"
         if logo_path.exists():
