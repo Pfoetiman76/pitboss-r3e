@@ -33,10 +33,18 @@ import vr_overlay  # 0.4.0.0: VR-Tafel (PBVR-Shared-Memory, siehe vr_overlay.py)
 import coach_strategy  # 0.5.10: Setup-Coach-Handoff (r3e-coach-pitstop.json)
 import adaptive_ai  # 0.5.14.0: KI-Adaptation (aiadaptation.xml) -> Reiter "Adaptive KI"
 import adaptive_charts  # 0.5.15.0: Grafiken-Unterpunkt im Reiter "Adaptive KI"
+# 0.5.15.1: Importfehler im Charts-Modul duerfen die App NICHT am Start
+# killen (0.5.15.0-crash: QRectF lag faelschlich in QtGui statt QtCore) - der
+# Grafiken-Unterpunkt fehlt dann halt, Tabelle und Rest laufen weiter.
+try:
+    _adaptive_charts_ok = adaptive_charts.AdaptiveChartsTab is not None
+except Exception:
+    adaptive_charts = None
+    _adaptive_charts_ok = False
 from corner_db import CORNER_SECTIONS  # 0.2.38: echte Kurvennamen (Basis: SealHUD, MIT)
 from PySide6.QtGui import QPainter, QPen, QColor, QBrush, QIcon, QPixmap, QDesktopServices, QShortcut, QKeySequence, QFont, QFontMetricsF, QPainterPath, QImage
 
-APP_VERSION = "0.5.15.0"
+APP_VERSION = "0.5.15.1"
 AUTO_SWITCH_DEBOUNCE_SAMPLES = 20  # 0.5.9.24: ~2s bei 10 Hz, bevor ein Strecken-/Fahrzeugwechsel als real gilt
 APP_DIR = Path(__file__).resolve().parent
 
@@ -5613,8 +5621,9 @@ class Main(QMainWindow):
         self.adaptive_tabs.addTab(adaptive_tab, "Tabelle")
         # 0.5.15.0: Unterpunkt "Grafiken" - Balkendiagramm + Detail-Charts wie im
         # Canvas "r3e-ai-adaptation" (Statistik-Karten, KI-Stärke vs. Ø-Zeit, Top-10)
-        self.adaptive_charts = adaptive_charts.AdaptiveChartsTab()
-        self.adaptive_tabs.addTab(self.adaptive_charts, "Grafiken")
+        self.adaptive_charts = adaptive_charts.AdaptiveChartsTab() if adaptive_charts else None
+        if self.adaptive_charts is not None:
+            self.adaptive_tabs.addTab(self.adaptive_charts, "Grafiken")
         self.tabs.addTab(self.adaptive_tabs, "Adaptive KI")
         self.adaptive_dir_edit.setText(adaptive_ai.load_settings(EXPORT_DIR / "adaptive_ai.json")["user_dir"])
         self.adaptive_dir_edit.editingFinished.connect(self._save_adaptive_dir)
@@ -8592,10 +8601,11 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
                 tbl.setItem(r_i, c_i, item)
         # 0.5.15.0: Grafiken-Unterpunkt mit denselben Daten versorgen
         # (billig: speichert + repaint; dieselbe 3-s-Drossel wie die Tabelle)
-        try:
-            self.adaptive_charts.set_data(self.adaptive_ai.combos)
-        except Exception:
-            pass
+        if self.adaptive_charts is not None:
+            try:
+                self.adaptive_charts.set_data(self.adaptive_ai.combos)
+            except Exception:
+                pass
         # Infobereich: aktuelle Kombination (live) oder Fundort
         if lid and cid:
             cur = self.adaptive_ai.current_summary(lid, cid)
