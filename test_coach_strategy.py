@@ -158,3 +158,28 @@ def _run_direct():
 
 if __name__ == "__main__":
     _run_direct()
+
+
+def test_summary_mandatory_pitstop_row():
+    # 0.5.12.0: Pflichtbox-Zeile nur wenn der Coach mandatory_pitstop sendet
+    data = dict(SAMPLE)
+    data["mandatory_pitstop"] = True
+    s = cs.CoachHandoff().summary(data)
+    labels = [r[0] for r in s["rows"]]
+    assert "Pflichtbox" in labels
+    row = next(r for r in s["rows"] if r[0] == "Pflichtbox")
+    assert row[2] == "#e3b341"
+    # ohne Flag keine Zeile
+    s2 = cs.CoachHandoff().summary(dict(SAMPLE))
+    assert "Pflichtbox" not in [r[0] for r in s2["rows"]]
+
+
+def test_summary_fuel_with_capacity():
+    # 0.5.12.0: Sprit-Zeile wie der Coach-Reiter "Rest / Kapazitaet"
+    s = cs.CoachHandoff().summary(dict(SAMPLE))
+    row = next(r for r in s["rows"] if r[0] == "Sprit")
+    assert row[1] == "12.4 / 120 l"
+    no_cap = dict(SAMPLE)
+    no_cap["fuel_capacity"] = 0
+    row2 = next(r for r in cs.CoachHandoff().summary(no_cap)["rows"] if r[0] == "Sprit")
+    assert row2[1] == "12.4 l"

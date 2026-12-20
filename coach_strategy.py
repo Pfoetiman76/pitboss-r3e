@@ -7,7 +7,8 @@ aus der JSON-Handoff-Datei ``r3e-coach-pitstop.json``, die der Coach bei
 jedem Live-Tick (1 Hz) NEBEN seine Konfiguration schreibt (Felder siehe
 ``handoff_dict()`` im Coach: lap, laps_total, session_type, fuel_left,
 fuel_capacity, per_lap_*, wear, refuel_liters, change_tires,
-tire_recommendation, reasons, announce, ts).
+tire_recommendation, reasons, announce, ts; ab Coach 1.1.0.2 zusaetzlich
+``mandatory_pitstop``).
 
 Aufgaben hier (rein, ohne PySide6, per Selftest pruefbar):
   * Kandidaten-Pfade finden: Der Coach schreibt neben seine Config
@@ -189,6 +190,10 @@ class CoachHandoff:
         rec = str(data.get("tire_recommendation") or "-")
         rows.append(("Reifen", rec, "#e3b341" if change else None))
 
+        # 0.5.12.0: Pflichtboxenstop (Coach 1.1.0.2, mandatory_pitstop)
+        if bool(data.get("mandatory_pitstop")):
+            rows.append(("Pflichtbox", rec if change else "ja", "#e3b341"))
+
         wear = data.get("wear")
         if isinstance(wear, list) and len(wear) == 4:
             try:
@@ -199,9 +204,17 @@ class CoachHandoff:
                 pass
 
         fuel = data.get("fuel_left")
+        cap = data.get("fuel_capacity")
         try:
             fuel = float(fuel or 0.0)
-            rows.append(("Sprit", f"{fuel:.1f} l", None))
+            try:
+                cap = float(cap or 0.0)
+            except (TypeError, ValueError):
+                cap = 0.0
+            # 0.5.12.0: wie der Coach-Pitstop-Reiter "Rest / Kapazitaet"
+            rows.append(("Sprit",
+                         f"{fuel:.1f} / {cap:.0f} l" if cap > 0 else f"{fuel:.1f} l",
+                         None))
         except (TypeError, ValueError):
             pass
 
