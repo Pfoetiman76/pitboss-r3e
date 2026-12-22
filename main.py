@@ -44,7 +44,7 @@ except Exception:
 from corner_db import CORNER_SECTIONS  # 0.2.38: echte Kurvennamen (Basis: SealHUD, MIT)
 from PySide6.QtGui import QPainter, QPen, QColor, QBrush, QIcon, QPixmap, QDesktopServices, QShortcut, QKeySequence, QFont, QFontMetricsF, QPainterPath, QImage
 
-APP_VERSION = "0.5.16.0"
+APP_VERSION = "0.5.16.1"
 AUTO_SWITCH_DEBOUNCE_SAMPLES = 20  # 0.5.9.24: ~2s bei 10 Hz, bevor ein Strecken-/Fahrzeugwechsel als real gilt
 APP_DIR = Path(__file__).resolve().parent
 
@@ -5103,7 +5103,7 @@ class BrakeCoach(QObject):
 class Main(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(f"PitBoss R3E – {APP_VERSION} – AI modified")
+        self.setWindowTitle(f"PitBoss R3E – {APP_VERSION} – AI generated")
         self.resize(1520, 920)
         logo_path = ASSET_DIR / "pitboss_app_icon.png"
         if logo_path.exists():
