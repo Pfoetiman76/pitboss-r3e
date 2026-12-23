@@ -44,7 +44,7 @@ except Exception:
 from corner_db import CORNER_SECTIONS  # 0.2.38: echte Kurvennamen (Basis: SealHUD, MIT)
 from PySide6.QtGui import QPainter, QPen, QColor, QBrush, QIcon, QPixmap, QDesktopServices, QShortcut, QKeySequence, QFont, QFontMetricsF, QPainterPath, QImage
 
-APP_VERSION = "0.5.16.1"
+APP_VERSION = "0.5.16.2"
 AUTO_SWITCH_DEBOUNCE_SAMPLES = 20  # 0.5.9.24: ~2s bei 10 Hz, bevor ein Strecken-/Fahrzeugwechsel als real gilt
 APP_DIR = Path(__file__).resolve().parent
 
@@ -8571,7 +8571,10 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
             except Exception:
                 pass
         if not ok:
-            self.adaptive_info.setText("Keine KI-Adaptation gefunden - R3E-Ordner prüfen (leer = automatisch suchen).")
+            self.adaptive_info.setText(
+                    "Keine KI-Adaptation gefunden - R3E-Ordner oben wählen (enthält aiadaptation.xml, "
+                    "z. B. ...\\UserData\\Player1). Automatisch gesucht: "
+                    + " | ".join(adaptive_ai.searched_dirs()[:3]))
         self._adaptive_last = 0.0
         self._update_adaptive_ai(force=True)
 
@@ -8631,7 +8634,10 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
         elif self.adaptive_ai.source:
             self.adaptive_info.setText(f"{len(rows)} Kombination(en) mit Daten aus: {self.adaptive_ai.source}")
         else:
-            self.adaptive_info.setText("Keine KI-Adaptation gefunden - R3E-Ordner prüfen (leer = automatisch suchen).")
+            self.adaptive_info.setText(
+                    "Keine KI-Adaptation gefunden - R3E-Ordner oben wählen (enthält aiadaptation.xml, "
+                    "z. B. ...\\UserData\\Player1). Automatisch gesucht: "
+                    + " | ".join(adaptive_ai.searched_dirs()[:3]))
 
     def selected_setup_label(self) -> str:
         try:

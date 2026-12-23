@@ -209,14 +209,58 @@ def resolve_class_id(label, names=None):
 # Dateien finden und lesen
 # ---------------------------------------------------------------------------
 
+def _personal_dirs(home=None):
+    """Windows-'Documents'-Ordner aus der Registry (User Shell Folders).
+
+    Deckt auch OneDrive-Umleitung und verschobene Documents-Ordner ab -
+    0.5.16.2: Kollege-PC fand den R3E-Ordner nicht, weil Documents nicht
+    unter %USERPROFILE%\\Documents lag. Reine Datenfunktion, kein Qt.
+    """
+    out = []
+    if os.name != "nt":
+        return out
+    try:
+        import winreg
+    except ImportError:
+        return out
+    for sub in (r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders"):
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, sub) as k:
+                raw, _typ = winreg.QueryValueEx(k, "Personal")
+            p = Path(os.path.expandvars(raw))
+            if p.is_dir() and p not in out:
+                out.append(p)
+        except (OSError, ValueError):
+            continue
+    return out
+
+
 def default_user_dirs(home=None):
-    """Standard-Kandidaten für den R3E-User-Ordner (Documents und ggf. eigene Dateien)."""
+    """Standard-Kandidaten für den R3E-User-Ordner.
+
+    0.5.16.2: Registry-Documents zuerst (OneDrive/verschoben), dann die
+    festen Pfade inkl. deutscher/OneDrive-Varianten als Fallback.
+    """
     home = Path(home) if home else Path.home()
-    bases = [
-        home / "Documents" / "My Games" / "SimBin" / "RaceRoom Racing Experience" / "UserData",
-        home / "Eigene Dateien" / "My Games" / "SimBin" / "RaceRoom Racing Experience" / "UserData",
+    rel = ("My Games", "SimBin", "RaceRoom Racing Experience", "UserData")
+    roots = _personal_dirs(home) + [
+        home / "Documents", home / "Dokumente", home / "Eigene Dateien",
+        home / "OneDrive" / "Documents", home / "OneDrive" / "Dokumente",
+        home / "OneDrive" / "Eigene Dateien",
     ]
+    bases, seen = [], set()
+    for r in roots:
+        b = r.joinpath(*rel)
+        if b not in seen:
+            seen.add(b)
+            bases.append(b)
     return bases
+
+
+def searched_dirs(home=None):
+    """Durchsuchte Basis-Ordner als Strings (fuer Diagnose-Meldungen)."""
+    return [str(b) for b in default_user_dirs(home)]
 
 
 def find_user_dir(home=None):
