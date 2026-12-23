@@ -274,7 +274,7 @@ def find_user_dir(home=None):
             continue
         try:
             for prof in sorted(base.iterdir()):
-                if prof.is_dir() and (prof / AI_FILE).is_file():
+                if prof.is_dir() and find_ai_file(prof) is not None:
                     return prof
         except OSError:
             continue
@@ -459,6 +459,21 @@ def evaluate(combo):
 # AdaptiveAI: Container fuer den GUI-Reiter
 # ---------------------------------------------------------------------------
 
+def find_ai_file(folder):
+    """0.5.16.4: Pfad der KI-Adaptationsdatei - 'aiadaptation.xml' ODER
+    'aiadaptation' ohne Endung (kommt auf manchen R3E-Installationen vor,
+    z. B. beim Kollege-PC). None, wenn keine der beiden existiert."""
+    folder = Path(folder)
+    try:
+        for name in (AI_FILE, "aiadaptation"):
+            p = folder / name
+            if p.is_file():
+                return p
+    except OSError:
+        return None
+    return None
+
+
 def _resolve_dir(ud):
     """aiadaptation.xml unter ``ud`` finden (direkt oder bis Tiefe 3).
 
@@ -467,14 +482,15 @@ def _resolve_dir(ud):
     """
     ud = Path(ud)
     try:
-        if (ud / AI_FILE).is_file():
+        if find_ai_file(ud) is not None:
             return ud
         if not ud.is_dir():
             return None
         hits = []
         for depth in (1, 2, 3):
-            for p in ud.glob("/".join(["*"] * depth) + "/" + AI_FILE):
-                hits.append(p.parent)
+            for fname in (AI_FILE, "aiadaptation"):
+                for p in ud.glob("/".join(["*"] * depth) + "/" + fname):
+                    hits.append(p.parent)
             if hits:
                 return sorted(hits)[0]
     except OSError:
@@ -526,8 +542,11 @@ class AdaptiveAI:
         self.source = str(ud) if ud is not None else ""
         if ud is None:
             return False
+        af = find_ai_file(ud)
+        if af is None:
+            return False
         try:
-            xml_text = (ud / AI_FILE).read_text(encoding="utf-8", errors="replace")
+            xml_text = af.read_text(encoding="utf-8", errors="replace")
         except OSError:
             return False
         for c in parse_aiadaptation(xml_text):
