@@ -44,7 +44,7 @@ except Exception:
 from corner_db import CORNER_SECTIONS  # 0.2.38: echte Kurvennamen (Basis: SealHUD, MIT)
 from PySide6.QtGui import QPainter, QPen, QColor, QBrush, QIcon, QPixmap, QDesktopServices, QShortcut, QKeySequence, QFont, QFontMetricsF, QPainterPath, QImage
 
-APP_VERSION = "0.5.16.2"
+APP_VERSION = "0.5.16.3"
 AUTO_SWITCH_DEBOUNCE_SAMPLES = 20  # 0.5.9.24: ~2s bei 10 Hz, bevor ein Strecken-/Fahrzeugwechsel als real gilt
 APP_DIR = Path(__file__).resolve().parent
 
@@ -8571,12 +8571,30 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
             except Exception:
                 pass
         if not ok:
-            self.adaptive_info.setText(
-                    "Keine KI-Adaptation gefunden - R3E-Ordner oben wählen (enthält aiadaptation.xml, "
-                    "z. B. ...\\UserData\\Player1). Automatisch gesucht: "
-                    + " | ".join(adaptive_ai.searched_dirs()[:3]))
+            self.adaptive_info.setText(self._adaptive_notfound_text())
         self._adaptive_last = 0.0
         self._update_adaptive_ai(force=True)
+
+    def _adaptive_notfound_text(self):
+        '''0.5.16.3: praegnante Ursache statt Sammelmeldung - manueller Pfad
+        ohne Datei, Auto-Suche erfolglos oder XML ohne Messdaten.'''
+        ud = None
+        try:
+            ud = self.adaptive_ai.user_dir()
+        except Exception:
+            ud = None
+        try:
+            if ud is not None and (ud / adaptive_ai.AI_FILE).is_file():
+                return ("aiadaptation.xml gefunden, aber ohne Messdaten - R3E speichert erst nach "
+                        "Rennen gegen die KI Daten darin: " + (self.adaptive_ai.source or str(ud)))
+            if ud is not None:
+                return (f"Keine aiadaptation.xml in: {ud} - Profil-Ordner wählen, der die Datei "
+                        "enthält (z. B. ...\\UserData\\Player1), oder Feld leeren für automatische Suche.")
+        except Exception:
+            pass
+        return ("Keine KI-Adaptation gefunden - R3E-Ordner oben wählen (enthält aiadaptation.xml, "
+                "z. B. ...\\UserData\\Player1). Automatisch gesucht: "
+                + " | ".join(adaptive_ai.searched_dirs()[:3]))
 
     def _update_adaptive_ai(self, last=None, force=False):
         '''0.5.14.0: Tabelle + Infobereich aktualisieren (max. alle 3 s im
@@ -8634,10 +8652,7 @@ $all | Where-Object { $_.Name -or $_.DeviceID } | ConvertTo-Json -Depth 3
         elif self.adaptive_ai.source:
             self.adaptive_info.setText(f"{len(rows)} Kombination(en) mit Daten aus: {self.adaptive_ai.source}")
         else:
-            self.adaptive_info.setText(
-                    "Keine KI-Adaptation gefunden - R3E-Ordner oben wählen (enthält aiadaptation.xml, "
-                    "z. B. ...\\UserData\\Player1). Automatisch gesucht: "
-                    + " | ".join(adaptive_ai.searched_dirs()[:3]))
+            self.adaptive_info.setText(self._adaptive_notfound_text())
 
     def selected_setup_label(self) -> str:
         try:
